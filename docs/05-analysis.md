@@ -44,9 +44,9 @@ how much?
 | 12 V | | | | 82 % |
 | 15 V | | | | 82 % |
 
-![measured efficiency at 12 V](../images/meas-efficiency-12V.png)
+_The measured plot goes here after the first sweep: run `python src/analyze.py data/raw`, then remove the comment markers below._
 
-_(image appears after the first measured sweep)_
+<!-- ![measured efficiency at 12 V](../images/meas-efficiency-12V.png) -->
 
 ## What I learned
 
