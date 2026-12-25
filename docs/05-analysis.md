@@ -14,7 +14,7 @@ python src/analyze.py data/raw     # -> images/meas-efficiency-<vin>V.png, meas-
 ## Steps
 
 ### 14. Measured vs. model
-For each input voltage: measured points (solid) and model (dashed) on one plot, LM317 and MC34063
+For each input voltage: measured points and model (line) on one plot, LM317 and MC34063
 together, with the Vout/Vin ceiling drawn in. Questions to answer in writing:
 - Does the LM317 sit just under the ceiling, as physics says it must?
 - Where does the buck curve flatten, and at what efficiency?

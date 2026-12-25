@@ -10,7 +10,7 @@
  *   sweep <dut> <imax_mA> <steps>    0 -> imax in <steps> steps, CSV out, load off at the end
  *   stop                             load off immediately
  *
- * STATUS: written before the hardware arrived. Compile and bench-check step by step (docs/04).
+ * STATUS: compiles, not yet run on hardware. Bench-check step by step (docs/04).
  */
 #include <Arduino.h>
 #include <Wire.h>

@@ -2,7 +2,7 @@
 
 Stands in for the hardware until it arrives (same idea as bearing-pulse's node simulator).
 Output is the exact CSV the firmware prints, quantised to the INA226 LSBs, with a little noise.
-Every file is written under data/sim/ and the plots made from it are titled SIMULATED, so a
+Every file is written under data/sim/ and the plots made from it are marked SIMULATED, so a
 model curve can never be mistaken for a measurement.
 
     python sim/sweep_sim.py                  # LM317 and MC34063 at 10, 12, 15 V
