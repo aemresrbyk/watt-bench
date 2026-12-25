@@ -1,6 +1,6 @@
 # Phase 4 — Automated sweep
 
-**Status:** 🟨 Firmware and logger written, C core tested against Python; not yet run on hardware · **Hardware:** ESP32 DevKit, 2× INA226 module
+**Status:** 🟨 Firmware compiles for the ESP32, C core tested against Python; not yet run on hardware · **Hardware:** ESP32 DevKit, 2× INA226 module
 
 ## Goal
 

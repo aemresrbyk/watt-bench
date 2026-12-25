@@ -23,7 +23,7 @@ before. Interview-style questions and answers are at the end.
   load gives any current the ESP32 asks for, so one command sweeps 0 → 0.45 A in 25 steps.
 - **No hardware yet?** `sim/sweep_sim.py` writes the same CSV the firmware will print, from loss models,
   so the logger, analysis and plots are tested before the first solder joint. Simulated files live in
-  `data/sim/` and their plots say SIMULATED in the title; measured files live in `data/raw/`.
+  `data/sim/` and their plots say SIMULATED in the caption; measured files live in `data/raw/`.
 
 | Phase | What | Status |
 |-------|------|--------|

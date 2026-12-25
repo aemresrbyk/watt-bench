@@ -49,7 +49,7 @@ Every component value comes from [`src/design.py`](src/design.py), so changing a
 | 1 | [Manual baseline](docs/01-manual-baseline.md) | LM317 at 12 V → 5 V, resistor loads, multimeter, efficiency by hand | ⬜ Planned (needs the bench) |
 | 2 | [Buck converter](docs/02-buck-converter.md) | MC34063 designed from datasheet equations, built on breadboard, first measurements | 🟨 Design and schematic done; build pending |
 | 3 | [Electronic load](docs/03-electronic-load.md) | Op-amp + MOSFET constant-current sink, stability, heat | 🟨 Design and schematic done; build pending |
-| 4 | [Automated sweep](docs/04-automated-sweep.md) | 2× INA226, calibration, ESP32 firmware, serial logger, safety limits | 🟨 Firmware and logger written, core tested against Python; not yet run on hardware |
+| 4 | [Automated sweep](docs/04-automated-sweep.md) | 2× INA226, calibration, ESP32 firmware, serial logger, safety limits | 🟨 Firmware compiles for the ESP32, core tested against Python; not yet run on hardware |
 | 5 | [Analysis](docs/05-analysis.md) | Efficiency curves, measured vs. loss model, error budget | 🟨 Pipeline done on simulated data; real data pending |
 | 6 | [Custom board](docs/06-custom-board.md) | Load + meters on one board, designed in KiCad, built on perfboard | ⬜ Planned |
 
@@ -62,8 +62,10 @@ Full walkthrough (what, why, which file) and interview-style Q&A: [docs/HOW-IT-W
 - [ ] Phase 1: LM317 baseline with resistor loads, efficiency table by hand
 - [ ] Phase 2: build the MC34063 buck, first power-on with the supply current limit at 100 mA
 - [ ] Phase 3: electronic load with a potentiometer setpoint, check I = Vset / Rs and stability
-- [ ] Phase 4: compile and flash the firmware, wire the INA226s, calibrate the shunts against the multimeter
+- [ ] Phase 4: flash the firmware, wire the INA226s, calibrate the shunts against the multimeter
 - [ ] Phase 5: first measured sweep, replace the simulated plot below with real data
+- [ ] Phase 5: explain every gap between measurement and model
+- [ ] Phase 6: KiCad board, only after the breadboard version works
 
 ## Repository layout
 
@@ -113,7 +115,15 @@ With hardware: `python host/logger.py --port <port> --dut mc34063 --vin 12 --ima
 
 ![simulated efficiency, 12 V in](images/sim-efficiency-12V.png)
 
-What the models predict at 12 V → 5 V: the LM317 can never pass its **42 % ceiling** (Vout/Vin); the buck should reach **~80 %** above 0.1 A and drop at light load, where its own ~4 mA supply current is a large share of a small output. The breakdown of the buck losses ([model](images/model-buck-losses-12V.png)) says the internal Darlington switch (~1 V drop) is the biggest single loss. That is the hypothesis Phase 5 has to confirm or break.
+What the models predict at 12 V → 5 V: the LM317 can never pass its **42 % ceiling** (Vout/Vin); the buck should reach **~80 %** above 0.1 A and drop at light load, where its own ~4 mA supply current is a large share of a small output.
+
+Where the buck's watts go, according to the same model:
+
+![modelled buck losses, 12 V in](images/model-buck-losses-12V.png)
+
+Above about 100 mA the internal Darlington switch (~1 V drop) is the biggest single loss; below that it is the chip's own supply current. That is the hypothesis Phase 5 has to confirm or break.
+
+Input voltage matters mostly at light load ([10, 12 and 15 V compared](images/sim-buck-vs-vin.png)).
 
 ### Measured
 

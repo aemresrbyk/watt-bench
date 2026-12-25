@@ -14,7 +14,7 @@ HERE = Path(__file__).resolve().parent
 
 def electronic_load():
     d = schemdraw.Drawing(unit=2.4, fontsize=11)
-    op = d.add(elm.Opamp(leads=True, flip=True).at((0, 0)).label("U1 LM358", loc="center", ofst=(-0.3, 0)))
+    op = d.add(elm.Opamp(leads=True, flip=True).at((0, 0)).label("U1 LM358", loc="center", ofst=(0.05, 0), fontsize=9))
     # op.in2 (+) is the top input, op.in1 (-) the bottom one
 
     # --- setpoint: PWM -> R1 -> Vset node, R2 || C1 to ground
@@ -62,8 +62,9 @@ def electronic_load():
     d.add(elm.Line().right().tox(nfb.start[0]))
 
     d.add(elm.Label().at((vset.start[0] - 3.6, gnd.start[1] - 1.2)).label(
-        "I = Vset / Rs = 0 … 0.77 A.  The op-amp drives the gate until V(Rs) = Vset.   "
-        "U1 on 5 V, 100 nF across its supply.   One common GND: ESP32, bench supply −, both INA226.", loc="right"))
+        "I = Vset / Rs = 0 … 0.77 A.  The op-amp drives the gate until V(Rs) = Vset.\n"
+        "U1 on 5 V, 100 nF across its supply.   One common GND: ESP32, bench supply −, both INA226.",
+        halign="left", valign="top"))
     d.save(str(HERE / "eload.png"), dpi=170, transparent=False)
 
 
@@ -93,6 +94,8 @@ def mc34063_buck():
     d.add(elm.Line().right().tox(ic.Vcc[0]))
     d.add(elm.Line().down().toy(ic.Vcc[1]))
     d.add(elm.Line().at(ipk.start).right().tox(ic.Ipk[0]))
+    d.add(elm.Dot().at(ic.Ipk))
+    d.add(elm.Dot().at(ic.DrC))
     # DrC (8) and SwC (1) tied together to the Ipk node (Darlington connection)
     d.add(elm.Line().at(ic.DrC).up().length(0.7))
     tie = d.add(elm.Line().right().tox(ic.SwC[0]))
@@ -134,8 +137,9 @@ def mc34063_buck():
     d.add(elm.Dot(open=True).label("FB", loc="bottom"))
 
     d.add(elm.Label().at((vin.start[0], gnd_r1.start[1] - 1.4)).label(
-        "Vout = 1.25 V · (1 + R2/R1) = 5.00 V     f ≈ 50 kHz     Iout(max) ≈ 0.3 V / Rsc / 2 = 0.45 A     "
-        "Points marked FB are one net.  Keep the loop Cin – U1 – D1 – Co short.", loc="right"))
+        "Vout = 1.25 V · (1 + R2/R1) = 5.00 V     f ≈ 50 kHz     Iout(max) ≈ 0.3 V / Rsc / 2 = 0.45 A\n"
+        "Points marked FB are one net.  Keep the loop Cin – U1 – D1 – Co short.",
+        halign="left", valign="top"))
     d.save(str(HERE / "mc34063-buck.png"), dpi=170, transparent=False)
 
 

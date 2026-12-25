@@ -3,7 +3,7 @@
 These are first-order textbook models with typical datasheet values. They are used for two things:
 1. the simulator (sim/sweep_sim.py), so the logger and analysis can be tested before the hardware
    arrives, and
-2. as the dashed "model" lines on the result plots, so a measurement can be compared to a prediction.
+2. as the "model" lines on the result plots, so a measurement can be compared to a prediction.
 
 Measured data always wins; when it disagrees with the model, the disagreement is the interesting part.
 """
