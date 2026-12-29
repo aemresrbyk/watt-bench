@@ -49,7 +49,7 @@ Every component value comes from [`src/design.py`](src/design.py), so changing a
 | 1 | [Manual baseline](docs/01-manual-baseline.md) | LM317 at 12 V → 5 V, resistor loads, multimeter, efficiency by hand | ⬜ Planned (needs the bench) |
 | 2 | [Buck converter](docs/02-buck-converter.md) | MC34063 designed from datasheet equations, built on breadboard, first measurements | 🟨 Design and schematic done; build pending |
 | 3 | [Electronic load](docs/03-electronic-load.md) | Op-amp + MOSFET constant-current sink, stability, heat | 🟨 Design and schematic done; build pending |
-| 4 | [Automated sweep](docs/04-automated-sweep.md) | 2× INA226, calibration, ESP32 firmware, serial logger, safety limits | 🟨 Firmware compiles for the ESP32, core tested against Python; not yet run on hardware |
+| 4 | [Automated sweep](docs/04-automated-sweep.md) | 2× INA226, calibration, ESP32 firmware, serial logger, safety limits | 🟨 Firmware compiles for the ESP32 and passes its tests on a simulated bench; not yet run on hardware |
 | 5 | [Analysis](docs/05-analysis.md) | Efficiency curves, measured vs. loss model, error budget | 🟨 Pipeline done on simulated data; real data pending |
 | 6 | [Custom board](docs/06-custom-board.md) | Load + meters on one board, designed in KiCad, built on perfboard | ⬜ Planned |
 
@@ -82,7 +82,7 @@ watt-bench/
 ├── firmware/          ← ESP32 sketch + lib/wb_core (plain C, tested on the laptop)
 ├── host/logger.py     ← runs a sweep over USB serial, saves the CSV
 ├── sim/sweep_sim.py   ← simulated sweeps in the firmware's CSV format (no hardware needed)
-├── tests/             ← C core == Python reference; design + pipeline checks
+├── tests/             ← C core == Python reference; pipeline; sketch and logger on simulated benches
 ├── hardware/          ← schematics (PNG now, KiCad in Phase 6)
 ├── data/              ← raw/ = measured, sim/ = simulated (never mixed)
 └── images/            ← plots and photos used in the docs
@@ -105,6 +105,8 @@ python sim/sweep_sim.py           # simulated sweeps -> data/sim/
 python src/analyze.py data/sim    # plots -> images/sim-*.png
 python tests/test_core.py         # firmware C core == Python reference, prints "ok" (needs a C compiler)
 python tests/test_pipeline.py     # design + models + sim -> CSV -> analysis, prints "ok"
+python tests/test_firmware.py     # the real sketch against a simulated bench (needs a C++ compiler)
+python tests/test_logger.py       # the logger against a fake serial port
 ```
 
 With hardware: `python host/logger.py --port <port> --dut mc34063 --vin 12 --imax 450`, then `python src/analyze.py data/raw` ([Phase 4](docs/04-automated-sweep.md)).
@@ -133,7 +135,8 @@ _Phase 5. This section will show measured curves next to the model above, and wh
 
 - **Current limit on the bench supply, always.** Set it just above the expected input current (0.5 A is plenty here).
 - **The MOSFET and the LM317 get hot.** The load MOSFET burns (Vout − I·Rs)·I, up to ~3 W here, so it needs a heatsink. The LM317 burns (Vin − Vout)·I: without a heatsink keep it under ~0.2 A at 12 V (`src/design.py` shows the numbers).
-- **Firmware limits:** a sweep stops and switches the load off when the load current exceeds 0.76 A, the input current exceeds 0.80 A, the MOSFET power exceeds 3 W, or the output collapses below 90 % of its starting value.
+- **Firmware limits:** about every 40 ms while the load is on, also while a step settles and while `set` holds a current, the firmware checks both meters. It switches the load off when the load current exceeds 0.76 A, the input current exceeds 0.80 A, the MOSFET power exceeds 3 W, the output collapses below 90 % of its starting value, or a meter stops answering. A load held with `set` goes off by itself after 2 minutes without a command.
+- **This is not a protection device.** The limits were tested on the laptop with a simulated bench, never on hardware. The current limit of the bench supply is the first line of defence.
 - **Low voltage only.** Nothing here connects to mains.
 
 ## Limitations (known before the first measurement)
@@ -141,7 +144,7 @@ _Phase 5. This section will show measured curves next to the model above, and wh
 - **0.82 A ceiling.** INA226 breakout boards usually carry a 0.1 Ω shunt, so 81.92 mV / 0.1 Ω = 0.82 A full scale. Fine for these regulators; a lower-value shunt would raise it at the cost of resolution.
 - **Steady state only.** The bench measures DC efficiency. Output ripple and transient response need an oscilloscope, which this bench does not replace.
 - **Light load is noisy.** Below ~10 mA, efficiency is a ratio of two tiny numbers; the analysis skips those points instead of plotting noise.
-- **Uncalibrated meters are ±1.4 %.** Cheap modules use 1 % shunts. Calibrating them against the multimeter (Phase 4) brings the efficiency uncertainty to about ±0.35 %; the error budget is in [HOW-IT-WORKS](docs/HOW-IT-WORKS.md#4-measuring-power).
+- **Uncalibrated meters are ±1.3 points** at 82 % (k = 2). Cheap modules use 1 % shunts. Calibrating them against the multimeter (Phase 4) brings that to about ±0.4 points, but at 10 mA it stays at ±0.8, because meter offsets do not shrink with the load; the error budget is in [HOW-IT-WORKS](docs/HOW-IT-WORKS.md#4-measuring-power).
 
 ## Related
 

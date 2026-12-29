@@ -115,9 +115,14 @@ File: `src/models.py` → `buck_losses()`. Five terms, each with a physical caus
 |------|---------|-----|
 | switch | Iout · Vsat · D | the Darlington drops ~1 V while it conducts |
 | diode | Iout · Vf · (1 − D) | the Schottky drops ~0.4 V while the current freewheels |
-| copper | Iout² · (R_L + Rsc · D) | inductor winding resistance + current-sense resistor |
+| copper | Irms² · (R_L + Rsc · D) | inductor winding resistance + current-sense resistor |
 | switching | ½ · Vin · Iout · t_sw · f | voltage and current overlap during each edge |
 | quiescent | Vin · Iq | the chip's own ~4 mA supply current |
+
+Irms is not Iout: the inductor current is a triangle with a ripple of 0.57 A at 12 V. Above half of that
+(0.28 A) it never reaches zero and Irms² = Iout² + ripple²/12. Below, the chip works in bursts of full
+pulses and Irms² = 2/3 · ripple · Iout. The switch and diode losses keep their formulas in both cases,
+because the balance of volt-seconds on the inductor fixes how the charge divides between them.
 
 At 12 V / 0.4 A the model gives ~0.43 W of loss for 2 W out: **~82 %**. At 0.05 A the quiescent term
 dominates and efficiency falls to ~73 %. The switch term is the biggest, which is why modern buck
@@ -177,21 +182,25 @@ Files: `firmware/watt_bench/watt_bench.ino` (I²C), `firmware/lib/wb_core` (conv
 
 ### Error budget: how sure is "82 %"?
 
-η = (Vout · Iout) / (Vin · Iin) multiplies four measurements. Independent relative errors add in
-quadrature:
+η = (Vout · Iout) / (Vin · Iin) multiplies four measurements. A datasheet limit means "somewhere inside",
+not "one standard deviation", so each limit is divided by √3 (rectangular distribution). Independent relative
+contributions then add in quadrature, and the result is doubled (k = 2, about 95 %):
 
-| Source | Uncalibrated | Calibrated |
+| Source (limit) | Uncalibrated | Calibrated |
 |--------|--------------|------------|
 | INA226 gain error (each of 4) | 0.1 % | 0.1 % |
 | module shunt resistor tolerance (each current) | 1 % | ~0.2 % |
-| **efficiency, combined** | **±1.4 %** | **±0.35 %** |
+| INA226 offsets: shunt 10 µV = 0.1 mA, bus 7.5 mV | same | same |
+| **η at 0.4 A (82 %)** | **±1.3 points** | **±0.4 points** |
+| **η at 10 mA (about 43 %)** | | **±0.8 points** |
 
-The shunt tolerance dominates, so Phase 4 measures each module's real shunt value against the
+The formula is `eff_uncertainty()` in `src/design.py`; `analyze.py` draws it as error bars (add `--calibrated`
+after step 11 of Phase 4). At normal load the shunt tolerance dominates, so Phase 4 measures each module's real shunt value against the
 multimeter and puts it in the firmware. Two more effects are not in the table:
 
 - **Wiring drop:** the INA226 measures voltage at its own terminal, not at the DUT. Resistance in the
   wires between them counts as DUT loss. Short, thick wires; screw terminals beat breadboard contacts.
-- **Light load:** below ~10 mA the current reading is a few dozen LSBs and the offset matters, so
+- **Light load:** below ~10 mA the current reading is a few hundred LSBs and the offset of 0.1 mA is 1 % or more of it, so
   `analyze.py` skips those points (`MIN_IOUT`).
 
 ---
@@ -202,10 +211,15 @@ Files: `firmware/watt_bench/watt_bench.ino`, `firmware/lib/wb_core`, `host/logge
 
 For each step from 0 to Imax:
 1. `wb_duty_for_current()` turns the target current into a PWM code (open loop: I · Rs / Vset,max).
-2. Wait 1 s for the RC filter and the parts' temperature to settle.
-3. Read both INA226s 8 times, average, build a `wb_point` (Vin, Iin, Vout, Iout, Pin, Pout, η, P_FET).
+2. Wait 1 s for the RC filter and the parts' temperature to settle. Both meters are read and checked about
+   every 40 ms meanwhile.
+3. Read both INA226s 8 times (each reading is checked too), average, build a `wb_point` (Vin, Iin, Vout, Iout, Pin, Pout, η, P_FET).
 4. `wb_check()` against the limits; print the CSV line.
-5. Any flag → load off, stop, print the reason. `stop` over serial does the same.
+5. Any flag → load off, stop, print the reason. `stop` over serial does the same, also in the middle of a step.
+   A meter that does not answer counts as a fault. Without an output voltage the sweep ends after step 0.
+
+`set <mA>` holds the load for calibration. It is watched in the same way and switches off after 2 minutes
+without a command, so a closed laptop does not leave the MOSFET cooking.
 
 The target current is open loop on purpose: the PWM high level and the resistor tolerances make the
 real current a few percent off, **but the measured current is what gets recorded**, so the curve is
@@ -213,14 +227,15 @@ right even when the step positions are slightly off.
 
 | Flag | Trips when | Protects |
 |------|-----------|----------|
-| `over_current` | Iout > 0.76 A | INA226 range, wiring |
-| `input_current` | Iin > 0.80 A | INA226 range, DUT |
+| `over_current` | \|Iout\| > 0.76 A (magnitude: a meter with swapped wires reads negative) | INA226 range, wiring |
+| `input_current` | \|Iin\| > 0.80 A | INA226 range, DUT |
 | `fet_power` | P_FET > 3 W | load MOSFET |
 | `dut_collapse` | Vout < 90 % of its first-step value | DUT in current limit or overheating |
 
-`host/logger.py` sends `sweep <dut> <imax_mA> <steps>`, saves the CSV lines to
-`data/raw/<dut>_<vin>V_<time>.csv`, prints the firmware's `#` messages, and always sends `stop` at the
-end (also on Ctrl-C), so the load is never left on.
+`host/logger.py` sends `sweep <dut> <imax_mA> <steps>`, writes each CSV line
+to `data/raw/<dut>_<vin>V_<time>.csv` as it arrives, and puts settings, calibration constants, the firmware's `#` messages and
+the way the sweep ended into a `.json` beside it. At the end (also on Ctrl-C) it sends `stop` until the
+firmware confirms; if it does not, the logger tells you to switch the supply off.
 
 ---
 
@@ -264,8 +279,8 @@ from the op-amp output to its inverting input rolls off the loop gain at high fr
 only needs DC, so I traded speed for stability.
 
 **"How accurate is your efficiency number?"**
-Four measurements multiply. Uncalibrated, the 1 % module shunts dominate: about ±1.4 %. After
-calibrating each shunt against a multimeter, about ±0.35 %. Wiring drop between meter and DUT adds a
+Four measurements multiply. Uncalibrated, the 1 % module shunts dominate: about ±1.3 points at 82 %. After
+calibrating each shunt against a multimeter, about ±0.4 points; at 10 mA the meter offsets keep it at ±0.8. Wiring drop between meter and DUT adds a
 systematic error, kept small with short, thick wires.
 
 **"Why test the C code on the laptop?"**

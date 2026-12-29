@@ -2,6 +2,9 @@
 
     python src/analyze.py data/sim    # simulated data -> images/sim-*.png (marked SIMULATED)
     python src/analyze.py data/raw    # measured data  -> images/meas-*.png
+    python src/analyze.py data/raw --calibrated    # shunts were compared with a multimeter (docs/04)
+
+Error bars are the expanded uncertainty (k = 2) of design.eff_uncertainty.
 
 File names must look like <dut>_<vin>V*.csv (host/logger.py names them this way).
 Points below MIN_IOUT are skipped: at almost no load the efficiency is a ratio of two tiny,
@@ -9,7 +12,9 @@ noisy numbers and means nothing.
 """
 from __future__ import annotations
 
+import argparse
 import csv
+import json
 import re
 import sys
 from pathlib import Path
@@ -22,6 +27,7 @@ import numpy as np  # noqa: E402
 from matplotlib.ticker import NullLocator  # noqa: E402
 
 import models  # noqa: E402
+from design import SHUNT_TOL, SHUNT_TOL_CAL, eff_uncertainty  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 MIN_IOUT = 0.01   # A
@@ -43,7 +49,7 @@ plt.rcParams.update({
 })
 
 
-def load(folder: Path):
+def load(folder: Path, shunt_tol=SHUNT_TOL):
     runs = []
     for path in sorted(folder.glob("*.csv")):
         m = re.match(r"([a-z0-9]+)_(\d+(?:\.\d+)?)V", path.stem)
@@ -52,10 +58,17 @@ def load(folder: Path):
         with path.open() as f:
             rows = [r for r in csv.DictReader(f)]
         cols = {k: np.array([float(r[k]) for r in rows]) for k in
-                ("iout_a", "eff", "pin_w", "pout_w", "vout_v", "flags")}
-        keep = cols["iout_a"] >= MIN_IOUT
+                ("vin_v", "iin_a", "iout_a", "eff", "pin_w", "pout_w", "vout_v", "flags")}
+        keep = (cols["iout_a"] >= MIN_IOUT) & (cols["iin_a"] > 0) & (cols["flags"] == 0)
+        if not keep.any():
+            print(f"skipped, no usable point: {path.name}")
+            continue
+        note = path.with_suffix(".json")
+        if note.exists() and (end := json.loads(note.read_text()).get("end")) != "done":
+            print(f"incomplete sweep ({end}): {path.name}")
         runs.append({"dut": m.group(1), "vin": float(m.group(2)),
-                     **{k: v[keep] for k, v in cols.items()}, "path": path})
+                     **(kept := {k: v[keep] for k, v in cols.items()}), "path": path,
+                     "u": eff_uncertainty(kept["vin_v"], kept["iin_a"], kept["vout_v"], kept["iout_a"], shunt_tol)})
     return runs
 
 
@@ -86,14 +99,14 @@ def _draw_run(ax, r, color, marker):
     if r["dut"] in MODEL:
         i = np.geomspace(MIN_IOUT, r["iout_a"].max(), 200)
         ax.plot(i, MODEL[r["dut"]](r["vin"], 5.0, i) * 100, color=color)
-        ax.plot(r["iout_a"], r["eff"] * 100, ls="none", **dots)
+        ax.errorbar(r["iout_a"], r["eff"] * 100, r["u"] * 100, ls="none", elinewidth=0.8, **dots)
     else:
         ax.plot(r["iout_a"], r["eff"] * 100, **dots)
 
 
 def _source(simulated):
-    return ("SIMULATED, not measured. Points: simulated sweep. Lines: loss model."
-            if simulated else "Points: measured. Lines: loss model.")
+    return ("SIMULATED, not measured. Points: simulated sweep, bars: ±U (k = 2). Lines: loss model."
+            if simulated else "Points: measured, bars: ±U (k = 2). Lines: loss model.")
 
 
 def plot_compare(runs, vin, out, simulated):
@@ -163,20 +176,24 @@ def plot_loss_breakdown(vin, out):
 
 
 def summary(runs):
-    print(f"{'dut':8s} {'Vin':>5s} {'I@max':>7s} {'eff@0.1A':>9s} {'eff@max':>8s}")
+    print(f"{'dut':8s} {'Vin':>5s} {'I@max':>7s} {'eff@0.1A':>9s} {'eff@max':>8s} {'U@max':>6s}")
     for r in runs:
         if len(r["iout_a"]) < 2:
             continue
         e01 = np.interp(0.1, r["iout_a"], r["eff"])
-        print(f"{r['dut']:8s} {r['vin']:5.0f} {r['iout_a'][-1]:7.3f} {e01:9.1%} {r['eff'][-1]:8.1%}")
+        print(f"{r['dut']:8s} {r['vin']:5.0f} {r['iout_a'][-1]:7.3f} {e01:9.1%} {r['eff'][-1]:8.1%} {r['u'][-1]:6.1%}")
 
 
 if __name__ == "__main__":
-    folder = Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / "data" / "sim"
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("folder", nargs="?", type=Path, default=ROOT / "data" / "sim")
+    ap.add_argument("--calibrated", action="store_true", help="shunts were compared with a multimeter")
+    a = ap.parse_args()
+    folder = a.folder
     folder = folder if folder.is_absolute() else Path.cwd() / folder
     simulated = folder.name == "sim"
     prefix = "sim" if simulated else "meas"
-    runs = load(folder)
+    runs = load(folder, SHUNT_TOL_CAL if a.calibrated else SHUNT_TOL)
     if not runs:
         sys.exit(f"no <dut>_<vin>V.csv files in {folder}")
     img = ROOT / "images"
