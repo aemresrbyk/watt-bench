@@ -5,6 +5,9 @@
 | `sim/` | **Simulated** sweeps from `sim/sweep_sim.py` (loss models + INA226 quantisation). Never results. |
 | `raw/` | **Measured** sweeps saved by `host/logger.py`. |
 
+Each measured sweep has a `.json` with the same name: settings, firmware messages, calibration constants, and how
+it ended. `analyze.py` names sweeps that did not end with "done".
+
 File names: `<dut>_<vin>V[_<timestamp>].csv`, e.g. `mc34063_12V_20261201-1530.csv`.
 
 Columns (identical for both, the firmware's CSV):

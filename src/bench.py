@@ -53,9 +53,9 @@ def make_point(vin, iin, vout, iout, r_load):
 
 def check(p: dict, lim: Limits, vout_ref: float) -> int:
     f = OK
-    if p["iout_a"] > lim.i_max:
+    if abs(p["iout_a"]) > lim.i_max:
         f |= OVER_CURRENT
-    if p["iin_a"] > lim.iin_max:
+    if abs(p["iin_a"]) > lim.iin_max:
         f |= INPUT_CURRENT
     if p["pfet_w"] > lim.pfet_max:
         f |= FET_POWER

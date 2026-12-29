@@ -1,4 +1,5 @@
 #include "wb_core.h"
+#include <math.h>
 
 float wb_shunt_current(int16_t raw, float r_shunt)
 {
@@ -37,8 +38,9 @@ wb_point wb_make_point(float vin, float iin, float vout, float iout, float r_loa
 unsigned wb_check(const wb_point *p, const wb_limits *lim, float vout_ref)
 {
     unsigned f = WB_OK;
-    if (p->iout > lim->i_max)    f |= WB_OVER_CURRENT;
-    if (p->iin > lim->iin_max)   f |= WB_INPUT_CURRENT;
+    /* magnitude: a meter with swapped IN+ and IN- reads negative and must not disable the limit */
+    if (fabsf(p->iout) > lim->i_max)  f |= WB_OVER_CURRENT;
+    if (fabsf(p->iin) > lim->iin_max) f |= WB_INPUT_CURRENT;
     if (p->pfet > lim->pfet_max) f |= WB_FET_POWER;
     if (vout_ref > 0.0f && p->vout < lim->collapse * vout_ref) f |= WB_DUT_COLLAPSE;
     return f;

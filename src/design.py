@@ -16,6 +16,7 @@ from dataclasses import dataclass, asdict
 VREF = 1.25            # LM317 and MC34063 internal reference (V)
 MC_VSAT = 1.0          # MC34063 output switch saturation, Darlington connection (V), datasheet typ.
 VF_SCHOTTKY = 0.4      # 1N5819 forward drop near 0.5 A (V)
+INDUCTOR = 100e-6      # buck inductor (H), see mc34063_buck
 MC_IQ = 0.004          # MC34063 supply current with the switch running (A), datasheet typ. 2.5-4 mA
 LM317_IADJ = 50e-6     # LM317 adjust-pin current (A), datasheet typ.
 TO220_RJA = 50.0       # TO-220 junction-to-air without heatsink (°C/W), conservative rule of thumb
@@ -27,6 +28,11 @@ TJ_LIMIT = 100.0       # junction temperature we allow ourselves (°C), well bel
 INA_LSB_SHUNT = 2.5e-6     # INA226 shunt-voltage LSB (V)
 INA_LSB_BUS = 1.25e-3      # INA226 bus-voltage LSB (V)
 INA_VSHUNT_MAX = 0.08192   # INA226 full-scale shunt voltage (V)
+INA_GAIN_ERR = 0.001       # INA226 gain error limit, shunt and bus
+INA_OFFSET_SHUNT = 10e-6   # INA226 shunt offset limit (V)
+INA_OFFSET_BUS = 7.5e-3    # INA226 bus offset limit (V)
+SHUNT_TOL = 0.01           # module shunt as bought
+SHUNT_TOL_CAL = 0.002      # after comparison with the multimeter (docs/04)
 ESP32_PWM_HIGH = 3.3       # PWM high level (V); the real value is measured during calibration
 
 
@@ -57,7 +63,7 @@ class BuckDesign:
 
 
 def mc34063_buck(vin_min=10.0, vin_nom=12.0, vout=5.0, iout=0.4, f_sw=50e3,
-                 v_ripple=0.05, r1=1200.0, rsc_chosen=0.33, l_chosen_uh=100.0,
+                 v_ripple=0.05, r1=1200.0, rsc_chosen=0.33, l_chosen_uh=INDUCTOR * 1e6,
                  co_chosen_uf=220.0) -> BuckDesign:
     """Step-down design equations from the MC34063 datasheet / ON Semi AN920 design table.
 
@@ -182,26 +188,41 @@ class MeterDesign:
     i_full_scale: float
     i_lsb_ma: float
     v_lsb_mv: float
-    eff_error_uncalibrated: float
+    eff_error_uncalibrated: float      # +-U (k = 2) at 12 V in, 5 V / 0.4 A out
     eff_error_calibrated: float
+    eff_error_calibrated_10ma: float   # the same at 10 mA, where offsets take over
 
 
-def ina226(r_shunt_module=0.1, shunt_tol_uncal=0.01, shunt_tol_cal=0.002, gain_err=0.001) -> MeterDesign:
+def eff_uncertainty(vin, iin, vout, iout, shunt_tol=SHUNT_TOL, r_shunt=0.1):
+    """Expanded uncertainty (k = 2, about 95 %) of eta = Vout*Iout / (Vin*Iin), as an absolute number.
+
+    A datasheet limit says "somewhere inside", not "one standard deviation": its standard uncertainty is
+    limit / sqrt(3) (rectangular distribution, GUM 4.3.7). Relative contributions add in quadrature.
+    Offsets do not shrink with the reading, so at light load they matter more than the shunt.
+    """
+    eta = vout * iout / (vin * iin)
+    u2 = 0.0
+    for v, i in ((vin, iin), (vout, iout)):
+        i_offset = (INA_OFFSET_SHUNT + INA_LSB_SHUNT / 2) / r_shunt
+        v_offset = INA_OFFSET_BUS + INA_LSB_BUS / 2
+        for limit in (shunt_tol, INA_GAIN_ERR, i_offset / i, INA_GAIN_ERR, v_offset / v):
+            u2 = u2 + limit ** 2 / 3
+    return 2 * u2 ** 0.5 * eta
+
+
+def ina226(r_shunt_module=0.1) -> MeterDesign:
     """INA226 breakout boards usually carry a 0.1 ohm (R100) shunt -> 81.92 mV / 0.1 = 0.82 A full scale.
 
-    Efficiency = (Vout*Iout) / (Vin*Iin) uses four measurements, so the relative errors add in
-    quadrature (independent errors). The shunt tolerance (1 % on cheap modules) dominates; measuring
-    the real shunt value against a multimeter (calibration, docs/04) brings it down to ~0.2 %.
+    The shunt tolerance (1 % on cheap modules) dominates at normal load; measuring the real shunt value
+    against a multimeter (calibration, docs/04) brings it down to ~0.2 %.
     """
-    def eff_err(shunt_tol):
-        terms = [gain_err, gain_err, (shunt_tol ** 2 + gain_err ** 2) ** 0.5,
-                 (shunt_tol ** 2 + gain_err ** 2) ** 0.5]
-        return sum(t * t for t in terms) ** 0.5
-
+    full, light = (12.0, 0.207, 5.0, 0.4), (12.0, 0.0097, 5.0, 0.01)      # operating points of the buck model
     return MeterDesign(
         r_shunt_module=r_shunt_module, i_full_scale=INA_VSHUNT_MAX / r_shunt_module,
         i_lsb_ma=INA_LSB_SHUNT / r_shunt_module * 1e3, v_lsb_mv=INA_LSB_BUS * 1e3,
-        eff_error_uncalibrated=eff_err(shunt_tol_uncal), eff_error_calibrated=eff_err(shunt_tol_cal),
+        eff_error_uncalibrated=eff_uncertainty(*full, SHUNT_TOL, r_shunt_module),
+        eff_error_calibrated=eff_uncertainty(*full, SHUNT_TOL_CAL, r_shunt_module),
+        eff_error_calibrated_10ma=eff_uncertainty(*light, SHUNT_TOL_CAL, r_shunt_module),
     )
 
 

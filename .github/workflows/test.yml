@@ -1,0 +1,28 @@
+name: test
+on: [push, pull_request]
+permissions: { contents: read }
+jobs:
+  laptop:
+    runs-on: ubuntu-latest
+    env: { PYTHONDONTWRITEBYTECODE: "1" }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12", cache: pip }
+      - run: pip install -r requirements.txt
+      - run: python src/design.py
+      - run: python tests/test_core.py
+      - run: python tests/test_pipeline.py
+      - run: python tests/test_firmware.py
+      - run: python tests/test_logger.py
+      - run: python sim/sweep_sim.py && python src/analyze.py data/sim
+      - run: git diff --exit-code data/sim   # the committed simulated data is what the code produces
+  esp32:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install platformio
+      - run: pio run
+        working-directory: firmware

@@ -32,7 +32,7 @@ _Wiring photo:_ `images/04-wiring.jpg`
 ### 10. Flash and talk to it
 PlatformIO: `cd firmware && pio run -t upload && pio device monitor -b 115200`.
 Arduino IDE: open `firmware/watt_bench/watt_bench.ino`, copy `firmware/lib/wb_core/wb_core.{h,c}`
-next to it, board "ESP32 Dev Module". Expect `# watt-bench fw 0.1  INA226 in:ok out:ok`.
+next to it, board "ESP32 Dev Module". Expect `# watt-bench fw 0.2  INA226 in:ok out:ok`.
 `MISSING` means wiring or address.
 
 ### 11. Calibrate the shunts
@@ -56,7 +56,9 @@ multimeter (→ `R_LOAD`), `set 750`, measure U1 pin 3 (Vm) and update
 ### 12. Safety check before the first sweep
 `set 100` with no DUT connected → the reading should show ~0 A and nothing should get warm. Then
 `sweep test 760 3` on the bench supply set to 5 V as DUT, and confirm `# DONE, load off`. Try
-Ctrl-C in the logger once and confirm the load switches off.
+Ctrl-C in the logger once and confirm the load switches off. Pull SDA during `set 100`: expect
+`# ERROR: INA226 read failed, load off` at once. Send `set 100` and wait: off after 2 minutes. The laptop
+tests cover this logic, not your wiring, so do it for real before you trust it.
 
 ### 13. Sweep both regulators
 

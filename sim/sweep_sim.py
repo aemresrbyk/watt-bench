@@ -43,11 +43,11 @@ def sweep(dut: str, vin: float, i_max: float, steps: int = 25, vout=5.0):
     for k, i_t in enumerate(np.linspace(0, i_max, steps)):
         iout = float(i_t)
         if dut == "lm317":
-            iin = float(models.lm317_input_current(vin, vout, iout))
             v_o = vout - 0.02 * iout            # small load regulation + wiring drop
+            iin = float(models.lm317_input_current(vin, v_o, iout))
         else:
-            iin = float(models.buck_input_current(vin, vout, iout)) if iout > 0 else models.MC_IQ
             v_o = vout - 0.05 * iout
+            iin = float(models.buck_input_current(vin, v_o, iout))     # same Vout as reported
         p = bench.make_point(quantise_voltage(vin - 0.05 * iin), quantise_current(iin),
                              quantise_voltage(v_o), quantise_current(iout), LOAD.r_shunt)
         if k == 0:

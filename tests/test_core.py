@@ -65,8 +65,8 @@ def main():
     lim_py = bench.Limits()
     lim_c = Lim(lim_py.i_max, lim_py.iin_max, lim_py.pfet_max, lim_py.collapse)
     for _ in range(2000):
-        vin, iin = rng.uniform(0, 16), rng.uniform(0, 0.9)
-        vout, iout = rng.uniform(0, 6), rng.uniform(0, 0.9)
+        vin, iin = rng.uniform(0, 16), rng.uniform(-0.9, 0.9)
+        vout, iout = rng.uniform(0, 6), rng.uniform(-0.9, 0.9)
         ref = rng.choice([0.0, 5.0])
         pc = lib.wb_make_point(vin, iin, vout, iout, 1.0)
         pp = bench.make_point(vin, iin, vout, iout, 1.0)
@@ -81,6 +81,9 @@ def main():
     assert bench.check(bench.make_point(12, 0.9, 5, 0.4, 1.0), lim_py, 5.0) & bench.INPUT_CURRENT
     assert bench.check(bench.make_point(12, 0.5, 5.5, 0.75, 1.0), lim_py, 5.5) & bench.FET_POWER
     assert bench.check(bench.make_point(12, 0.2, 4.0, 0.4, 1.0), lim_py, 5.0) & bench.DUT_COLLAPSE
+    # swapped meter wires read negative; the limits still work
+    assert bench.check(bench.make_point(12, 0.2, 5, -0.8, 1.0), lim_py, 5.0) & bench.OVER_CURRENT
+    assert bench.check(bench.make_point(12, -0.9, 5, 0.4, 1.0), lim_py, 5.0) & bench.INPUT_CURRENT
     print("ok")
 
 
